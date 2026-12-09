@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VCPI Studio — telecom value perception</title>
+<meta name="claude:search" content="An interactive tool that estimates a telecom customer's Value-to-Cost Perception Index from their plan and profile. You toggle services, tenure and billing options and see a live score, where the customer sits among 7,043 customers on a dot strip, and which plan changes move the score. Includes a model card with metrics and a learning curve, like a churn-risk calculator.">
+<meta name="description" content="Estimate how a telecom customer perceives value for money from their plan alone, and see which plan changes move it.">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <p class="brand">VCPI Studio</p>
+    <nav><a href="#method">How it works</a><a href="/docs">API</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>How much does this customer feel they're overpaying?</h1>
+    <p>The Value-to-Cost Perception Index blends cost burden, contract risk and the tone of a customer's own feedback. This model estimates it from the plan alone, so you can score customers who never wrote a review.</p>
+  </section>
+
+  <div class="studio">
+    <form id="profile" class="config" autocomplete="off">
+      <div class="presets" role="group" aria-label="Example customers">
+        <span>Try</span>
+        <button type="button" data-preset="streamer">New fibre streamer</button>
+        <button type="button" data-preset="family">Loyal DSL family</button>
+        <button type="button" data-preset="phone">Phone-only senior</button>
+      </div>
+
+      <fieldset>
+        <legend>Customer</legend>
+        <label class="slider">
+          <span class="row"><span>Months with us</span><output id="tenureOut">12</output></span>
+          <input type="range" name="tenure" min="0" max="72" value="12">
+        </label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" name="SeniorCitizen"> Senior citizen</label>
+          <label class="check"><input type="checkbox" name="Partner"> Has a partner</label>
+          <label class="check"><input type="checkbox" name="Dependents"> Has dependents</label>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Gender">
+          <label><input type="radio" name="gender" value="Female" checked><span>Female</span></label>
+          <label><input type="radio" name="gender" value="Male"><span>Male</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Connection</legend>
+        <p class="hint">Internet</p>
+        <div class="seg seg-3" role="radiogroup" aria-label="Internet service">
+          <label><input type="radio" name="InternetService" value="DSL"><span>DSL</span></label>
+          <label><input type="radio" name="InternetService" value="Fiber optic" checked><span>Fibre</span></label>
+          <label><input type="radio" name="InternetService" value="No"><span>None</span></label>
+        </div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" name="PhoneService" checked> Phone line</label>
+          <label class="check"><input type="checkbox" name="MultipleLines"> Multiple lines</label>
+        </div>
+      </fieldset>
+
+      <fieldset id="addons">
+        <legend>Add-ons</legend>
+        <p class="hint" id="addonHint">Need an internet plan.</p>
+        <div class="chips">
+          <label class="chip"><input type="checkbox" name="OnlineSecurity"><span>Online security</span></label>
+          <label class="chip"><input type="checkbox" name="OnlineBackup"><span>Online backup</span></label>
+          <label class="chip"><input type="checkbox" name="DeviceProtection"><span>Device protection</span></label>
+          <label class="chip"><input type="checkbox" name="TechSupport"><span>Tech support</span></label>
+          <label class="chip"><input type="checkbox" name="StreamingTV"><span>Streaming TV</span></label>
+          <label class="chip"><input type="checkbox" name="StreamingMovies"><span>Streaming movies</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Billing</legend>
+        <label class="select">
+          <span>Pays by</span>
+          <select name="PaymentMethod">
+            <option>Electronic check</option>
+            <option>Mailed check</option>
+            <option>Bank transfer (automatic)</option>
+            <option>Credit card (automatic)</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" name="PaperlessBilling" checked> Paperless billing</label>
+      </fieldset>
+    </form>
+
+    <section class="result" aria-live="polite">
+      <div class="score">
+        <p class="score-num" id="score">–</p>
+        <div class="score-side">
+          <p class="band" id="band">Loading model</p>
+          <p class="range" id="range"></p>
+        </div>
+      </div>
+
+      <figure class="strip">
+        <svg id="strip" viewBox="0 0 600 92" role="img" aria-label="Where this customer sits among all customers"></svg>
+        <figcaption id="rank">Each dot is 1% of the 7,043 customers, sorted by VCPI.</figcaption>
+      </figure>
+
+      <div class="levers">
+        <h2>What moves it</h2>
+        <p class="hint">Change one thing at a time. Tap a row to apply it.</p>
+        <ol id="levers"></ol>
+        <p class="fine">These are patterns the model learned across customers, not proof that a change causes the shift.</p>
+      </div>
+    </section>
+  </div>
+
+  <section id="method" class="method">
+    <h2>How it works</h2>
+    <div class="method-grid">
+      <div>
+        <h3>The index</h3>
+        <p class="formula">VCPI = 0.55 × cost burden + 0.25 × contract risk + 0.20 × feedback negativity</p>
+        <p>Cost burden is the monthly charge divided by the highest charge in the base. Contract risk is 1.0 for month-to-month, 0.5 for one year and 0.1 for two years. Negativity is VADER sentiment on the customer's written feedback, rescaled from 0 (positive) to 1 (negative). Churn is never used in the formula.</p>
+        <p>Because the three parts spread differently, their real share of the index differs from the nominal weights. Cost contributes <b id="effCost">–</b>, contract <b id="effContract">–</b> and sentiment only <b id="effSent">–</b>.</p>
+      </div>
+      <div>
+        <h3>The model</h3>
+        <p>Gradient boosting on 16 plan and profile fields plus four derived counts. Monthly charge, contract, feedback text and anything rebuilt from them are kept out, so the model can't just copy the formula.</p>
+        <dl class="stats" id="stats"></dl>
+      </div>
+      <div>
+        <h3>Is it overfitting?</h3>
+        <svg id="curve" viewBox="0 0 320 170" role="img" aria-label="Learning curve: training and validation R squared by training size"></svg>
+        <p id="curveNote"></p>
+      </div>
+      <div>
+        <h3>Known limits</h3>
+        <ul class="limits">
+          <li>The feedback text in this dataset was generated from prompts that included each customer's churn label, so the sentiment part partly encodes churn.</li>
+          <li>Monthly charge is almost fully set by the service bundle (R² 0.999), so the model is largely learning the price list. That is useful but not magic.</li>
+          <li>The 90% range comes from held-out errors and assumes new customers look like this base.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Built by Swayam Mohite. Data: IBM Telco Customer Churn with generated feedback, 7,043 customers.</p>
+</footer>
+
+<script src="/static/vcpi-model.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+-r requirements.txt
+nltk==3.10.4
+pytest
+httpx
